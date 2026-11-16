@@ -376,3 +376,425 @@ input:checked + .slider:before {
     align-items: center;
   }
 }
+
+/* Базова розмітка модального вікна */
+.modal-overlay {
+  display: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(0, 0, 0, 0.8);
+  z-index: 10000;
+  justify-content: center;
+  align-items: center;
+}
+
+.modal-container {
+  background: #1e1e1e;
+  border: 1px solid #444;
+  width: 92%;
+  max-width: 980px;
+  max-height: 85vh;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.7);
+}
+
+/* Шапка */
+.modal-header {
+  padding: 16px 20px;
+  background: #252525;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid #333;
+}
+
+.modal-title {
+  margin: 0;
+  color: #bb86fc;
+  font-size: 20px;
+}
+
+.modal-close-btn {
+  background: transparent;
+  border: none;
+  color: #aaa;
+  font-size: 20px;
+  cursor: pointer;
+  padding: 0;
+}
+
+/* Тіло та таблиця */
+.modal-body {
+  padding: 20px;
+  overflow-y: auto;
+  flex-grow: 1;
+}
+
+.questions-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.questions-table thead {
+  border-bottom: 2px solid #444;
+  color: #03dac6;
+  font-size: 14px;
+}
+
+.questions-table th {
+  padding: 10px;
+}
+
+.col-drag {
+  width: 10px;
+  text-align: center;
+}
+
+.col-num {
+  width: 7%;
+}
+
+.col-question {
+  width: 45%;
+}
+
+.col-correct {
+  width: 20%;
+}
+
+.col-trap {
+  width: 20%;
+}
+
+.col-img {
+  width: 8%;
+}
+
+.col-actions {
+  width: 40px;
+  text-align: center;
+}
+
+.add-row-btn {
+  margin-top: 15px;
+  background: #2d2d2d;
+  border: 1px dashed #03dac6;
+  color: #03dac6;
+  width: 100%;
+  padding: 10px;
+  border-radius: 8px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+/* Підвал модалки */
+.modal-footer {
+  padding: 15px 20px;
+  background: #252525;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-top: 1px solid #333;
+  position: relative;
+}
+
+.hidden-input {
+  display: none;
+}
+
+/* Dropdown меню */
+.dropdown-wrapper {
+  position: relative;
+}
+
+.menu-btn {
+  background: #333;
+  color: #fff;
+  padding: 10px 18px;
+  border-radius: 8px;
+  border: 1px solid #444;
+  cursor: pointer;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dropdown-menu {
+  display: none;
+  position: absolute;
+  bottom: 105%;
+  left: 0;
+  background: #1e1e1e;
+  border: 1px solid #444;
+  border-radius: 10px;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.7);
+  padding: 8px;
+  z-index: 1000;
+  min-width: 180px;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dropdown-item {
+  background: #2a2a2a;
+  padding: 10px 14px;
+  border-radius: 6px;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+  font-size: 14px;
+  transition: background 0.15s, color 0.15s;
+}
+
+.item-csv {
+  color: #fff;
+  font-weight: normal !important;
+}
+
+.item-csv:hover {
+  background: #374151;
+}
+
+.item-duplicate {
+  color: #bb86fc;
+  font-weight: 500;
+}
+
+.item-duplicate:hover {
+  background: #374151;
+}
+
+.item-delete {
+  color: #cf6679;
+  font-weight: 500;
+}
+
+.item-delete:hover {
+  background: #c62828;
+  color: #fff;
+}
+
+.dropdown-divider {
+  height: 1px;
+  background: #333;
+  margin: 2px 0;
+}
+
+/* Основні кнопки дій */
+.primary-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.btn-cancel {
+  background: #444;
+  color: #fff;
+  padding: 10px 20px;
+  border-radius: 8px;
+  border: none;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+/* Наведення для Скасувати — трохи світліший сірий */
+.btn-cancel:hover {
+  background: #555 !important;
+}
+
+.btn-save {
+  background: #03dac6;
+  color: #121212;
+  padding: 10px 25px;
+  border-radius: 8px;
+  font-weight: bold;
+  border: none;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+/* Наведення для Зберегти — яскраво-м'ятний (світліший за #03dac6) */
+.btn-save:hover {
+  background: #26ede1 !important;
+  color: #121212 !important;
+}
+
+/* Для екранів 600px і менше (та для стилізації номера всюди) */
+#questionsTableBody td:nth-child(2) input {
+  background: transparent !important;
+  border: none !important;
+  color: #aaa !important;
+  font-weight: bold;
+  text-align: center;
+  padding: 0 !important;
+  pointer-events: none; /* Забороняємо клік/редагування */
+  width: 100%;
+}
+
+@media (max-width: 600px) {
+  .questions-table,
+  .questions-table thead,
+  .questions-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .questions-table thead tr {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    padding: 0 10px;
+    box-sizing: border-box;
+  }
+
+  .questions-table thead th:nth-child(1) { width: 30px; padding: 10px 4px; }
+  .questions-table thead th:nth-child(2) { width: 35px; padding: 10px 4px; text-align: center; }
+  .questions-table thead th:nth-child(3) { flex: 1; width: auto; padding: 10px 4px; }
+
+  .questions-table thead th:nth-child(4),
+  .questions-table thead th:nth-child(5),
+  .questions-table thead th:nth-child(6),
+  .questions-table thead th:nth-child(7) {
+    display: none;
+  }
+
+  /* Картка запитання */
+  #questionsTableBody tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    width: 100%;
+    box-sizing: border-box;
+    background: #252525;
+    border: 1px solid #333;
+    border-radius: 8px;
+    padding: 10px;
+    margin-bottom: 10px;
+  }
+
+  /* Примусовий розрив рядка після 4-го візуального елемента (кнопки видалення) */
+  #questionsTableBody tr::after {
+    content: "";
+    flex-basis: 100%;
+    order: 4;
+    height: 0;
+  }
+
+  #questionsTableBody td {
+    border: none;
+    padding: 4px;
+    box-sizing: border-box;
+  }
+
+  /* 1. Перший рядок: Стрілка, №, Запитання, Видалення */
+  #questionsTableBody td:nth-child(1) {
+    order: 1;
+    width: 30px;
+    flex-shrink: 0;
+    text-align: center;
+  }
+
+  #questionsTableBody td:nth-child(2) {
+    order: 2;
+    width: 35px;
+    flex-shrink: 0;
+    text-align: center;
+    color: #aaa;
+    font-weight: bold;
+  }
+
+  #questionsTableBody td:nth-child(3) {
+    order: 3;
+    flex: 1;
+    min-width: 0;
+  }
+
+  #questionsTableBody td:nth-child(7) {
+    order: 4;
+    width: 42px;
+    flex-shrink: 0;
+    text-align: right;
+  }
+
+  #questionsTableBody td:nth-child(3) input,
+  #questionsTableBody td:nth-child(3) textarea {
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  /* 2. Другий рядок: 40% Правильна, 40% Пастка, 20% URL */
+  #questionsTableBody td:nth-child(4) {
+    order: 5;
+    flex: 0 0 40%;
+    max-width: 40%;
+    margin-top: 6px;
+  }
+
+  #questionsTableBody td:nth-child(5) {
+    order: 6;
+    flex: 0 0 40%;
+    max-width: 40%;
+    margin-top: 6px;
+  }
+
+  #questionsTableBody td:nth-child(6) {
+    order: 7;
+    flex: 0 0 20%;
+    max-width: 20%;
+    margin-top: 6px;
+  }
+
+  #questionsTableBody td:nth-child(4) input {
+    border: 1px solid #81c784;
+    background: rgba(129, 199, 132, 0.05);
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  #questionsTableBody td:nth-child(5) input {
+    border: 1px solid #e57373;
+    background: rgba(229, 115, 115, 0.05);
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  #questionsTableBody td:nth-child(6) input {
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  #extraMenuBtn .menu-text {
+    display: none;
+  }
+
+  /* Робимо саму кнопку компактнішою для вузьких екранів */
+  #extraMenuBtn {
+    padding: 10px 14px !important;
+  }
+}
+
+/* Кнопки в модалці дублювання на всю ширину */
+.btn-duplicate-cancel {
+  background: #3a3a3a;
+  color: #fff;
+  transition: background 0.15s ease;
+}
+.btn-duplicate-cancel:hover {
+  background: #4a4a4a !important; /* Трохи світліший сірий */
+}
+
+.btn-duplicate-confirm {
+  background: #3700b3;
+  color: #fff;
+  transition: background 0.15s ease;
+}
+.btn-duplicate-confirm:hover {
+  background: #4700d3 !important; /* Трохи світліший фіолетовий */
+}

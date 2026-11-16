@@ -50,6 +50,8 @@ async function initAdmin() {
     document.getElementById('loading').innerText = 'Помилка: кімнату не знайдено!';
     return;
   }
+
+  initDuplicateRoomFeature(sessionInfo.roomCode, db);
   
   const roomCodeEl = document.getElementById('roomCodeDisplay');
   if (roomCodeEl) {
@@ -339,8 +341,7 @@ window.addQuestionRow = function (questionVal = '', correctVal = '', wrongVal = 
   tr.setAttribute('draggable', 'true');
   tr.innerHTML = `
     <td class="drag-handle" title="Перетягніть, щоб змінити порядок">☰</td>
-    <td><input type="number" class="q-round" value="${tbody.children.length + 1}" readonly style="text-align: center; background: #222; color: #888;"></td>
-    <td><input type="text" class="q-text" placeholder="Текст запитання..." value="${questionVal.replace(/"/g, '&quot;')}"></td>
+    <td><span class="q-round" style="display: inline-block; text-align: center; color: #888; font-weight: bold; width: 100%;">${tbody.children.length + 1}</span></td>
     <td><input type="text" class="q-correct" placeholder="Правильна..." value="${correctVal.replace(/"/g, '&quot;')}"></td>
     <td><input type="text" class="q-wrong" placeholder="Пастка..." value="${wrongVal.replace(/"/g, '&quot;')}"></td>
     <td><input type="text" class="q-image" placeholder="URL картинки..." value="${(imageVal || '').replace(/"/g, '&quot;')}"></td>
@@ -1076,6 +1077,163 @@ if (confirmDeleteBtn) {
     }
   };
 }
+
+// Функція ініціалізації модалки дублювання
+function initDuplicateRoomFeature(currentRoomCode, db) {
+  const openBtn = document.getElementById('openDuplicateModalBtn');
+  const modal = document.getElementById('duplicateRoomModal');
+  const cancelBtn = document.getElementById('cancelDuplicateBtn');
+  const confirmBtn = document.getElementById('confirmDuplicateBtn');
+  const passwordInput = document.getElementById('duplicateAdminPassword');
+
+  if (!openBtn || !modal) return;
+
+  // Відкрити модальне вікно пароля
+  openBtn.onclick = () => {
+    modal.style.display = 'flex';
+    passwordInput.value = '';
+    passwordInput.focus();
+  };
+
+  // Закрити по "Скасувати"
+  cancelBtn.onclick = () => {
+    modal.style.display = 'none';
+  };
+
+  // Закрити при кліку поза вікном
+  modal.onclick = (e) => {
+    if (e.target === modal) {
+      modal.style.display = 'none';
+    }
+  };
+
+  // Процес дублювання
+  confirmBtn.onclick = async () => {
+    const password = passwordInput.value.trim();
+    if (!password) {
+      alert('Будь ласка, введіть пароль адміністратора!');
+      return;
+    }
+
+    try {
+      confirmBtn.innerText = 'Копіювання...';
+      confirmBtn.disabled = true;
+
+      // 1. Генеруємо новий унікальний код кімнати
+      const newRoomCode = generateRandomRoomCode();
+
+      // 2. Зчитуємо дані поточної кімнати
+      const sessionDocRef = doc(db, 'sessions', currentRoomCode);
+      const sessionSnap = await getDoc(sessionDocRef);
+      const currentSessionData = sessionSnap.exists() ? sessionSnap.data() : {};
+
+      // Зчитуємо запитання з поточної кімнати
+      const questionsSnap = await getDocs(collection(db, `sessions/${currentRoomCode}/questions`));
+
+      // 3. Створюємо новий документ нової сесії у Firestore з поточною датою
+      const newSessionRef = doc(db, 'sessions', newRoomCode);
+      await setDoc(newSessionRef, {
+        password: password, // Правильна назва поля для пароля
+        createdAt: new Date(), // <-- Записуємо поточний час моменту дублювання
+        currentRound: currentSessionData.currentRound || 1,
+        questionsCount: questionsSnap.size, // Кількість скопійованих запитань
+        gameSettings: currentSessionData.gameSettings || { 
+          autoBoardUpdate: true,
+          finishOnLastPlayer: true,
+          gameView: 'BOARD',
+          halfVoteTime: true,
+          phase: 'idle',
+          showBoardToPlayers: false,
+          showPlayerChips: true,
+          showQuestion: false,
+          showVoters: false,
+          timerSeconds: 20,
+          timerStartTime: 0,
+          timerState: 'idle'
+        }
+      });
+
+      // 4. Копіюємо запитання у підколекцію questions нової кімнати
+      const batchPromises = [];
+      questionsSnap.forEach((qDoc) => {
+        const qData = qDoc.data();
+        const newQRef = doc(collection(db, `sessions/${newRoomCode}/questions`), qDoc.id);
+        
+        // Зберігаємо поля запитання у тому ж форматі, що й у звичайній кімнаті
+        batchPromises.push(setDoc(newQRef, {
+          roundNum: qData.roundNum || 1,
+          text: qData.text || '',
+          correctAnswer: qData.correctAnswer || '',
+          wrongAnswer: qData.wrongAnswer || '',
+          imageUrl: qData.imageUrl || ''
+        }));
+      });
+
+      await Promise.all(batchPromises);
+
+      // 5. Переносимо адміністратора у щойно створену кімнату
+      localStorage.setItem('currentSessionCode', newRoomCode);
+      window.location.href = `?room=${newRoomCode}`;
+
+    } catch (error) {
+      console.error('Помилка при дублюванні кімнати:', error);
+      alert('Не вдалося дублювати кімнату. Спробуйте ще раз.');
+      confirmBtn.innerText = 'Дублювати';
+      confirmBtn.disabled = false;
+    }
+  };
+}
+
+window.openDuplicateModal = function () {
+  const modal = document.getElementById('duplicateRoomModal');
+  const input = document.getElementById('duplicateAdminPassword');
+  if (!modal || !input) return;
+
+  modal.style.display = 'flex';
+  input.value = '';
+  input.type = 'password';
+  input.focus();
+};
+
+// Допоміжна функція генерації коду кімнати (якщо не занесена в інший файл)
+function generateRandomRoomCode() {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  let result = '';
+  for (let i = 0; i < 4; i++) {
+    result += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return result;
+}
+
+let isDropdownOpen = false;
+
+window.toggleExtraDropdown = function(event) {
+  event.stopPropagation();
+  const dropdown = document.getElementById('extraDropdownContent');
+  
+  isDropdownOpen = !isDropdownOpen;
+  
+  if (isDropdownOpen) {
+    dropdown.style.display = 'flex';
+  } else {
+    dropdown.style.display = 'none';
+  }
+};
+
+window.closeExtraDropdown = function() {
+  const dropdown = document.getElementById('extraDropdownContent');
+  if (dropdown) {
+    dropdown.style.display = 'none';
+    isDropdownOpen = false;
+  }
+};
+
+// Закриваємо випадаюче меню при кліку в будь-яке інше місце екрана
+document.addEventListener('click', () => {
+  if (isDropdownOpen) {
+    closeExtraDropdown();
+  }
+});
 
 function showLoader(text) {
   const loader = document.getElementById('adminLoader');
