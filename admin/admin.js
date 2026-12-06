@@ -358,41 +358,48 @@ window.addQuestionRow = function (questionVal = '', correctVal = '', wrongVal = 
 document.getElementById('saveQuestionsBtn').onclick = async () => {
   if (!sessionInfo) return;
   showLoader('Збереження запитань...');
-  const roomCode = sessionInfo.roomCode;
-  const rows = document.querySelectorAll('#questionsTableBody tr');
-  const existingDocs = [...globalQuestionsCache];
-  const processedDocIds = new Set();
   
-  for (let i = 0; i < rows.length; i++) {
-    const row = rows[i];
-    const roundNum = i + 1;
-    const text = row.querySelector('.q-text').value.trim();
-    const correctAnswer = row.querySelector('.q-correct').value.trim();
-    const wrongAnswer = row.querySelector('.q-wrong').value.trim();
-    const imageUrl = row.querySelector('.q-image').value.trim();
-    const docId = row.getAttribute('data-doc-id');
+  try {
+    const roomCode = sessionInfo.roomCode;
+    const rows = document.querySelectorAll('#questionsTableBody tr');
+    const existingDocs = [...globalQuestionsCache];
+    const processedDocIds = new Set();
     
-    const questionData = { roundNum, text, correctAnswer, wrongAnswer, imageUrl, shuffledAnswers: [] };
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      const roundNum = i + 1;
+      const text = row.querySelector('.q-text')?.value.trim() || '';
+      const correctAnswer = row.querySelector('.q-correct')?.value.trim() || '';
+      const wrongAnswer = row.querySelector('.q-wrong')?.value.trim() || '';
+      const imageUrl = row.querySelector('.q-image')?.value.trim() || '';
+      const docId = row.getAttribute('data-doc-id');
+      
+      const questionData = { roundNum, text, correctAnswer, wrongAnswer, imageUrl, shuffledAnswers: [] };
+      
+      if (docId) {
+        await setDoc(doc(db, `sessions/${roomCode}/questions`, docId), questionData, { merge: true });
+        processedDocIds.add(docId);
+      } else {
+        const newRef = doc(collection(db, `sessions/${roomCode}/questions`));
+        await setDoc(newRef, questionData);
+      }
+    }
     
-    if (docId) {
-      await setDoc(doc(db, `sessions/${roomCode}/questions`, docId), questionData, { merge: true });
-      processedDocIds.add(docId);
-    } else {
-      const newRef = doc(collection(db, `sessions/${roomCode}/questions`));
-      await setDoc(newRef, questionData);
+    for (const oldDoc of existingDocs) {
+      if (!processedDocIds.has(oldDoc.id)) {
+        await deleteDoc(doc(db, `sessions/${roomCode}/questions`, oldDoc.id));
+      }
     }
+    
+    await updateDoc(sessionInfo.docRef, { questionsCount: rows.length });
+    await loadQuestionsSelect(1);
+    modal.style.display = 'none';
+  } catch (error) {
+    console.error('Помилка збереження запитань:', error);
+    alert('Не вдалося зберегти запитання. Перевірте консоль.');
+  } finally {
+    hideLoader();
   }
-  
-  for (const oldDoc of existingDocs) {
-    if (!processedDocIds.has(oldDoc.id)) {
-      await deleteDoc(doc(db, `sessions/${roomCode}/questions`, oldDoc.id));
-    }
-  }
-  
-  await updateDoc(sessionInfo.docRef, { questionsCount: rows.length });
-  await loadQuestionsSelect(1);
-  modal.style.display = 'none';
-  hideLoader();
 };
 
 function renderAdminUI(state) {
