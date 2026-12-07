@@ -24,6 +24,74 @@ let isFirstRender = true;
 let currentGameState = null;
 let sessionInfo = null;
 
+let qrCodeInstance = null;
+let renderedQrRoomCode = '';
+
+function getBasePath() {
+  return window.location.pathname.includes('/bluffing-trivia/') ? '/bluffing-trivia' : '';
+}
+
+function getRoomJoinUrl(roomCode) {
+  const basePath = getBasePath();
+  const cleanCode = encodeURIComponent(String(roomCode || '').trim().toUpperCase());
+  return `${window.location.origin}${basePath}/player/?room=${cleanCode}`;
+}
+
+function renderRoomQrCode(roomCode) {
+  const container = document.getElementById('qrCodeContainer');
+  if (!container || !roomCode) return;
+
+  if (typeof window.QRCodeStyling !== 'function') {
+    setTimeout(() => renderRoomQrCode(roomCode), 100);
+    return;
+  }
+
+  const joinUrl = getRoomJoinUrl(roomCode);
+  const emojiIconUrl =
+  'data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">' +
+      '<text x="50" y="54" text-anchor="middle" dominant-baseline="central" font-size="72">😈</text>' +
+    '</svg>'
+  );
+
+  const options = {
+    width: 600,
+    height: 600,
+    type: 'svg',
+    data: joinUrl,
+    image: emojiIconUrl,
+    backgroundOptions: { color: 'transparent' },
+    dotsOptions: { color: '#ffffff', type: 'rounded' },
+    cornersSquareOptions: { color: '#bb86fc', type: 'extra-rounded' },
+    cornersDotOptions: { color: '#ffffff', type: 'dot' },
+    imageOptions: { crossOrigin: 'anonymous', margin: 10, imageSize: 0.34 },
+  };
+
+  if (!qrCodeInstance) {
+    qrCodeInstance = new window.QRCodeStyling(options);
+    container.innerHTML = '';
+    qrCodeInstance.append(container);
+    renderedQrRoomCode = roomCode;
+  } else if (renderedQrRoomCode !== roomCode || !container.querySelector('svg')) {
+    qrCodeInstance.update({ data: joinUrl, image: emojiIconUrl });
+    if (!container.querySelector('svg')) {
+      container.innerHTML = '';
+      qrCodeInstance.append(container);
+    }
+    renderedQrRoomCode = roomCode;
+  }
+
+  const svgEl = container.querySelector('svg');
+  if (svgEl) {
+    const w = svgEl.getAttribute('width') || 600;
+    const h = svgEl.getAttribute('height') || 600;
+    svgEl.setAttribute('viewBox', `0 0 ${w} ${h}`);
+    svgEl.removeAttribute('width');
+    svgEl.removeAttribute('height');
+  }
+}
+
 // Отримуємо roomCode напряму як ID документа в колекції sessions
 async function getSessionRef() {
   const urlParams = new URLSearchParams(window.location.search);
@@ -115,11 +183,7 @@ async function renderBoard(state, roomCode) {
   } else if (gameView === 'QR') {
     if (viewQr) {
       viewQr.style.display = 'block';
-      const qrImg = viewQr.querySelector('img');
-      if (qrImg && !qrImg.src.includes('qr.png')) {
-        const basePath = window.location.pathname.includes('/bluffing-trivia/') ? '/bluffing-trivia' : '';
-        qrImg.src = basePath + '/qr.png';
-      }
+      renderRoomQrCode(roomCode);
     }
     return;
   } else {
@@ -616,7 +680,7 @@ function subscribeToConnectedPlayers(roomCode) {
     if (lastPlayersSnapshot) {
       renderConnectedPlayers();
     }
-  }, 2000);
+  }, 3000);
 }
 
 function renderConnectedPlayers() {
@@ -628,7 +692,7 @@ function renderConnectedPlayers() {
   lastPlayersSnapshot.forEach((docSnap) => {
     const data = docSnap.data();
     const lastSeen = data.lastSeen || 0;
-    if ((now - lastSeen) < 5000) {
+    if ((now - lastSeen) < 8000) {
       activePlayers.push({
         id: docSnap.id,
         userName: data.userName

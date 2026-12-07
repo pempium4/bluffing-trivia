@@ -191,11 +191,19 @@ h1 {
   padding: 15px;      
 }
 
-/* Зменшуємо саму картинку QR-коду */
-#viewQrMode .lb-card img {
+#viewQrMode #qrCodeContainer {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+#viewQrMode #qrCodeContainer svg {
+  width: 100%;
+  max-width: min(100%, 65vh);
   height: auto;
+  aspect-ratio: 1 / 1;
   display: block;
-  margin: 0 auto;
 }
 
 #submittedPlayersContainer {

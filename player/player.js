@@ -37,12 +37,16 @@ let selectedEmoji = '👤';
 
 async function getSessionRef() {
   const urlParams = new URLSearchParams(window.location.search);
-  const roomCode = (urlParams.get('room') || localStorage.getItem('currentSessionCode') || '').toUpperCase().trim();
+  const paramRoom = (urlParams.get('room') || '').toUpperCase().trim();
+  const roomCode = (paramRoom || localStorage.getItem('currentSessionCode') || '').toUpperCase().trim();
   if (!roomCode) return { docRef: null, roomCode: '' };
-  
+
   const docRef = doc(db, 'sessions', roomCode);
   const docSnap = await getDoc(docRef);
   if (docSnap.exists()) {
+    if (paramRoom) {
+      localStorage.setItem('currentSessionCode', roomCode);
+    }
     return { docRef, roomCode };
   }
   return { docRef: null, roomCode };
@@ -114,6 +118,14 @@ window.addEventListener('beforeunload', async () => {
     } catch (e) {
       console.error('Помилка видалення гравця при виході:', e);
     }
+  }
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && myPlayerId && sessionInfo?.roomCode) {
+    updateDoc(doc(db, `sessions/${sessionInfo.roomCode}/players`, myPlayerId), {
+      lastSeen: Date.now()
+    }).catch(() => {});
   }
 });
 

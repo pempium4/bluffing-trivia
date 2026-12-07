@@ -9,6 +9,7 @@
       href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>😈</text></svg>"
     />
     <link rel="stylesheet" href="board.css" />
+    <script src="https://unpkg.com/qr-code-styling@1.6.0/lib/qr-code-styling.js"></script>
   </head>
   <body>
     <div class="container">
@@ -56,7 +57,7 @@
        <div id="viewQrMode" style="display: none">
           <div class="badge">Скануй QR-код та доєднуйся до гри</div>
           <div class="lb-card" style="text-align: center;">
-            <img src="../qr.png" alt="QR Code" style="width: 100%" />
+            <div id="qrCodeContainer"></div>
           </div>
           <!-- Контейнер для виведення списку гравців у рядок -->
           <div id="connectedPlayersContainer" class="players-chips-container"></div>
