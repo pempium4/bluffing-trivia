@@ -849,7 +849,7 @@ async function renderGameStats(roomCode, playersSnap, showStats) {
 
   const getLeaders = (countsMap, suffix) => {
     const entries = Object.entries(countsMap);
-    if (!entries.length) return { names: 'Немає даних', value: '' };
+    if (!entries.length) return { names: 'Ніхто', value: '' };
     const maxVal = Math.max(...entries.map(([, c]) => c));
     const names = entries
       .filter(([, c]) => c === maxVal)
