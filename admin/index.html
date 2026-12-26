@@ -142,24 +142,37 @@
             </label>
           </div>
 
-          <!-- 6. Табло -->
-        <div class="switch-container">
-          <span class="switch-label">Табло:</span>
-          
-          <!-- Для великих екранів: звичні кнопки в рядок -->
-          <div class="desktop-tablo-buttons">
-            <button id="btnViewQr" onclick="setView('QR')">📱 QR-код</button>
-            <button id="btnViewBoard" onclick="setView('BOARD')">📋 Запитання</button>
-            <button id="btnViewLb" onclick="setView('LEADERBOARD')">🏆 Рейтинг</button>
+          <!-- 5.1. Показати статистику -->
+          <div class="switch-container has-border">
+            <span class="switch-label">Показати статистику</span>
+            <label class="switch">
+              <input
+                type="checkbox"
+                id="showStatsToggle"
+                onchange="toggleShowStats(this.checked)"
+              />
+              <span class="slider"></span>
+            </label>
           </div>
 
-          <!-- Для мобільних екранів (<600px): компактний dropdown -->
-          <select class="mobile-tablo-select" id="mobileTabloSelect" onchange="setView(this.value)">
-            <option value="BOARD">📋 Запитання</option>
-            <option value="LEADERBOARD">🏆 Рейтинг</option>
-            <option value="QR">📱 QR-код</option>
-          </select>
-        </div>
+          <!-- 6. Табло -->
+          <div class="switch-container">
+            <span class="switch-label">Табло:</span>
+            
+            <!-- Для великих екранів: звичні кнопки в рядок -->
+            <div class="desktop-tablo-buttons">
+              <button id="btnViewQr" onclick="setView('QR')">📱 QR-код</button>
+              <button id="btnViewBoard" onclick="setView('BOARD')">📋 Запитання</button>
+              <button id="btnViewLb" onclick="setView('LEADERBOARD')">🏆 Рейтинг</button>
+            </div>
+
+            <!-- Для мобільних екранів (<600px): компактний dropdown -->
+            <select class="mobile-tablo-select" id="mobileTabloSelect" onchange="setView(this.value)">
+              <option value="BOARD">📋 Запитання</option>
+              <option value="LEADERBOARD">🏆 Рейтинг</option>
+              <option value="QR">📱 QR-код</option>
+            </select>
+          </div>
         </div>
 
         <div class="card">
@@ -189,9 +202,21 @@
 
         <div class="card">
           <h3>🏆 Таблиця лідерів</h3>
-          <div id="leaderboardContainer">
-            <p style="color: #888">Підрахунок балів...</p>
-          </div>
+          <table id="leaderboardTable" style="width: 100%; border-collapse: collapse;">
+            <thead>
+              <tr style="border-bottom: 1px solid #444; color: #03dac6; text-align: left;">
+                <th style="padding: 8px;">Гравець</th>
+                <th style="padding: 8px; text-align: right;">Бали</th>
+                <th style="padding: 8px; text-align: center; width: 30px;">Змінити</th>
+                <th style="padding: 8px; text-align: center; width: 10px;"></th>
+              </tr>
+            </thead>
+            <tbody id="leaderboardTableBody">
+              <tr>
+                <td colspan="4" style="color: #888; padding: 8px;">Підрахунок балів...</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </div>
     </div>
@@ -314,9 +339,27 @@
             </label>
           </div>
           <div class="switch-container has-border">
+            <span class="switch-label">Показати голоси на дошці автоматично</span>
+            <label class="switch">
+              <input
+                type="checkbox"
+                id="autoRevealVotesToggle"
+                onchange="toggleAutoRevealVotes(this.checked)"
+              />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="switch-container has-border">
             <span class="switch-label">Завершувати час по останньому гравцю</span>
             <label class="switch">
               <input type="checkbox" id="finish-on-last-player">
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="switch-container has-border">
+            <span class="switch-label">Увімкнути звук таймера</span>
+            <label class="switch">
+              <input type="checkbox" id="timerSoundToggle" onchange="toggleTimerSound(this.checked)" />
               <span class="slider"></span>
             </label>
           </div>
@@ -338,64 +381,31 @@
     </div>
 
     <!-- МОДАЛЬНЕ ВІКНО ОЧИЩЕННЯ ДОШКИ -->
-    <div
-      id="clearBoardModal"
-      style="
-        display: none;
-        position: fixed;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        background: rgba(0, 0, 0, 0.8);
-        z-index: 10000;
-        justify-content: center;
-        align-items: center;
-      "
-    >
-      <div
-        style="
-          background: #1e1e1e;
-          border: 1px solid #444;
-          width: 90%;
-          max-width: 400px;
-          padding: 25px;
-          border-radius: 12px;
-          text-align: center;
-          box-shadow: 0 8px 30px rgba(0, 0, 0, 0.7);
-        "
-      >
-        <h3 style="color: #c62828; margin-top: 0">⚠️ Очищення дошки</h3>
-        <p style="color: #ccc; font-size: 15px; margin-bottom: 20px">
+    <div id="clearBoardModal" class="modal-overlay">
+      <div class="confirm-modal-box">
+        <h3 class="confirm-modal-title">⚠️ Очищення дошки</h3>
+        <p class="confirm-modal-text">
           Ви точно хочете очистити варіанти та голоси всіх учасників?
         </p>
-        <div style="display: flex; justify-content: center; gap: 12px">
-          <button
-            id="cancelClearBtn"
-            style="
-              background: #444;
-              color: #fff;
-              padding: 10px 20px;
-              border-radius: 8px;
-              border: none;
-              cursor: pointer;
-            "
-          >
-            Скасувати
-          </button>
-          <button
-            id="confirmClearBtn"
-            style="
-              background: #c62828;
-              color: #fff;
-              padding: 10px 20px;
-              border-radius: 8px;
-              border: none;
-              font-weight: bold;
-              cursor: pointer;
-            "
-          >
+        <div class="confirm-modal-actions">
+          <button id="cancelClearBtn" class="btn-cancel">Скасувати</button>
+          <button id="confirmClearBtn" style="background: #c62828; color: #fff; font-weight: bold;">
             Очистити
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div id="kickPlayerModal" class="modal-overlay">
+      <div class="confirm-modal-box">
+        <h3 class="confirm-modal-title">⚠️ Видалення гравця</h3>
+        <p id="kickPlayerMessage" class="confirm-modal-text">
+          Видалити гравця із сесії?
+        </p>
+        <div class="confirm-modal-actions">
+          <button id="cancelKickBtn" class="btn-cancel">Скасувати</button>
+          <button id="confirmKickBtn" style="background: #c62828; color: #fff; font-weight: bold;">
+            Видалити
           </button>
         </div>
       </div>

@@ -143,9 +143,9 @@ async function initBoard() {
 
   // Запускаємо слухача підключених гравців із підколекції кімнати
   subscribeToConnectedPlayers(sessionInfo.roomCode);
-  
   subscribeToSubmittedPlayers(sessionInfo.roomCode);
   subscribeToVotedPlayers(sessionInfo.roomCode);
+  bindManualRevealClick();
 }
 
 let previousGameView = 'BOARD';
@@ -175,6 +175,14 @@ async function renderBoard(state, roomCode) {
   if (viewBoard) viewBoard.style.display = 'none';
   if (viewLb) viewLb.style.display = 'none';
   if (viewQr) viewQr.style.display = 'none';
+
+  if (gameView !== 'LEADERBOARD' || !gSet.showStats) {
+    lastShowStatsState = false;
+    statsRevealStep = 0;
+    statsRevealCompleted = false;
+    renderedStatsTitles.clear();
+    clearStatsReveal(document.getElementById('modalCardContainer'));
+  }
 
   if (gameView === 'LEADERBOARD') {
     if (viewLb) viewLb.style.display = 'block';
@@ -258,37 +266,43 @@ let continuousGainNode = null;
 function handleTimer(gSet) {
   const timerFill = document.getElementById('timerBarFill');
   if (!timerFill) return;
-  
+
+  const soundEnabled = gSet?.timerSoundEnabled !== false;
+
   if (gSet.timerState === 'running' && gSet.timerStartTime) {
     if (timerInterval) clearInterval(timerInterval);
+    stopContinuousSound();
+
     const totalSecs = Number(gSet.timerSeconds) || 30;
     const startTime = Number(gSet.timerStartTime);
-    try {
-      if (!globalTickCtx || globalTickCtx.state === 'closed') {
-        globalTickCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+    if (soundEnabled) {
+      try {
+        if (!globalTickCtx || globalTickCtx.state === 'closed') {
+          globalTickCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (globalTickCtx.state === 'suspended') {
+          globalTickCtx.resume();
+        }
+        continuousOscillator = globalTickCtx.createOscillator();
+        continuousGainNode = globalTickCtx.createGain();
+        continuousOscillator.type = 'sine';
+        continuousOscillator.frequency.setValueAtTime(500, globalTickCtx.currentTime);
+        continuousGainNode.gain.setValueAtTime(0.001, globalTickCtx.currentTime);
+        continuousOscillator.connect(continuousGainNode);
+        continuousGainNode.connect(globalTickCtx.destination);
+        continuousOscillator.start();
+      } catch (e) {
+        console.log('Помилка ініціалізації аудіо:', e);
       }
-      if (globalTickCtx.state === 'suspended') {
-        globalTickCtx.resume();
-      }
-      if (continuousOscillator) {
-        try { continuousOscillator.stop(); } catch(e){}
-      }
-      continuousOscillator = globalTickCtx.createOscillator();
-      continuousGainNode = globalTickCtx.createGain();
-      continuousOscillator.type = 'sine';
-      continuousOscillator.frequency.setValueAtTime(500, globalTickCtx.currentTime);
-      continuousGainNode.gain.setValueAtTime(0.001, globalTickCtx.currentTime);
-      continuousOscillator.connect(continuousGainNode);
-      continuousGainNode.connect(globalTickCtx.destination);
-      continuousOscillator.start();
-    } catch (e) {
-      console.log('Помилка ініціалізації аудіо:', e);
     }
+
     let lastPlayedSecond = -1;
     timerInterval = setInterval(() => {
-      const now = new Date().getTime();
+      const now = Date.now();
       const elapsedSec = (now - startTime) / 1000;
       const left = totalSecs - elapsedSec;
+
       if (left <= 0) {
         timerFill.style.transform = 'scaleX(0)';
         timerFill.style.backgroundColor = '#c62828';
@@ -297,10 +311,11 @@ function handleTimer(gSet) {
       } else {
         const scaleVal = Math.max(0, left / totalSecs);
         timerFill.style.transform = `scaleX(${scaleVal})`;
+
         const currentSecInt = Math.floor(left);
         if (currentSecInt !== lastPlayedSecond) {
           lastPlayedSecond = currentSecInt;
-          if (continuousGainNode && globalTickCtx) {
+          if (soundEnabled && continuousGainNode && continuousOscillator && globalTickCtx) {
             let freq = 500;
             if (currentSecInt <= 5) {
               freq = 650 + (5 - currentSecInt) * 60;
@@ -310,11 +325,8 @@ function handleTimer(gSet) {
             continuousGainNode.gain.exponentialRampToValueAtTime(0.001, globalTickCtx.currentTime + 0.08);
           }
         }
-        if (left <= 5) {
-          timerFill.style.backgroundColor = '#c62828';
-        } else {
-          timerFill.style.backgroundColor = '';
-        }
+
+        timerFill.style.backgroundColor = left <= 5 ? '#c62828' : '';
       }
     }, 50);
   } else {
@@ -338,15 +350,34 @@ function stopContinuousSound() {
     } catch (e) {}
     continuousOscillator = null;
   }
+  if (continuousGainNode) {
+    try {
+      continuousGainNode.disconnect();
+    } catch (e) {}
+    continuousGainNode = null;
+  }
 }
 
 let revealStepIndex = 0;
 let revealTimeout = null;
 let lastShowQuestionState = false;
 let lastShowVotersState = false;
+let manualRevealActive = false;
+let manualRevealItems = [];
+let manualRevealContext = null;
+let boardClickRevealBound = false;
+let lastShowStatsState = false;
+let statsRevealStep = 0;
+let statsRevealTimeout = null;
+let statsRevealCards = [];
+let statsManualActive = false;
+let statsRevealContext = null;
+let statsRevealCompleted = false;
+let renderedStatsTitles = new Set();
 
 async function loadAnswersAndVotes(state, currentRoundNum, roomCode) {
   const gSet = state.gameSettings || {};
+  const autoReveal = !!gSet.autoRevealVotes;
   const [votesSnap, answersSnap, qSnapshot, playersSnap] = await Promise.all([
     getDocs(collection(db, `sessions/${roomCode}/votes`)),
     getDocs(collection(db, `sessions/${roomCode}/answers`)),
@@ -437,6 +468,16 @@ async function loadAnswersAndVotes(state, currentRoundNum, roomCode) {
   }
   if (!answersWrapper || !answersContainer) return;
 
+  // Зберігаємо актуальний контекст для ручного показу по кліку
+  manualRevealItems = activeCardItems;
+  manualRevealContext = {
+    votesSnap,
+    playersMap,
+    currentRoundNum,
+    renderListOnly,
+    modalContainer,
+  };
+
   // Перевіряємо параметри із gSet
   if (!gSet.showQuestion) {
     answersWrapper.style.display = 'none';
@@ -445,6 +486,9 @@ async function loadAnswersAndVotes(state, currentRoundNum, roomCode) {
     if (revealTimeout) { clearTimeout(revealTimeout); revealTimeout = null; }
     lastShowQuestionState = false;
     lastShowVotersState = false;
+    manualRevealActive = false;
+    manualRevealItems = [];
+    manualRevealContext = null;
     return;
   }
   answersWrapper.style.display = 'block';
@@ -455,12 +499,28 @@ async function loadAnswersAndVotes(state, currentRoundNum, roomCode) {
 
   if (justTurnedOnVoters) {
     revealStepIndex = 0;
-    if (revealTimeout) clearTimeout(revealTimeout);
-    startRevealSequence();
+    if (revealTimeout) { clearTimeout(revealTimeout); revealTimeout = null; }
+    if (autoReveal) {
+      manualRevealActive = false;
+      startRevealSequence();
+    } else {
+      manualRevealActive = true;
+      modalContainer.innerHTML = '';
+      renderListOnly();
+    }
   } else if (!shouldShowModal) {
     revealStepIndex = activeCardItems.length;
     if (revealTimeout) { clearTimeout(revealTimeout); revealTimeout = null; }
+    manualRevealActive = false;
     modalContainer.innerHTML = '';
+  } else if (!autoReveal && revealTimeout) {
+    // Перемкнули на ручний режим уже під час активного автопоказу
+    clearTimeout(revealTimeout);
+    revealTimeout = null;
+    manualRevealActive = true;
+    modalContainer.innerHTML = '';
+  } else if (autoReveal) {
+    manualRevealActive = false;
   }
   lastShowVotersState = shouldShowModal;
 
@@ -490,77 +550,114 @@ async function loadAnswersAndVotes(state, currentRoundNum, roomCode) {
     }, 4500);
   }
 
+  function extractAvatar(label, fallback = '👤') {
+  const str = String(label || '').trim();
+  const match = str.match(/^([\p{Extended_Pictographic}\u1F300-\u1F9FF])/u);
+  if (match) return match[1];
+  return fallback;
+}
+
   function renderListOnly() {
+    answersContainer.style.display = 'grid';
+    answersContainer.style.gridTemplateColumns = 'repeat(2, minmax(0, 1fr))';
+    answersContainer.style.gap = '14px';
+    answersContainer.style.alignItems = 'stretch';
+    answersContainer.style.gridAutoRows = '1fr';
+
     let listHtml = '';
     if (roundAnswers.length === 0) {
-      listHtml = `<div class="answer-item" style="border-left-color: #ffb74d; color: #aaa;">Очікуємо на варіанти від гравців...</div>`;
+      listHtml = `<div class="answer-item" style="grid-column: 1 / -1; border-left-color: #ffb74d; color: #aaa;">Очікуємо на варіанти від гравців...</div>`;
     } else {
       roundAnswers.forEach((item, index) => {
-        let voters = [];
+        const voters = [];
         const isCorrect = item.id === 'correct' + currentRoundNum || (item.id && item.id.startsWith('correct'));
         const isWrong = item.id === 'wrong' + currentRoundNum || (item.id && item.id.startsWith('wrong'));
+
         votesSnap.forEach((vDoc) => {
           const v = vDoc.data();
           if (Number(v.roundNum) === Number(currentRoundNum) && v.votedAnswerId === item.id) {
             voters.push(playersMap[v.userId] || '👤 Гравець');
           }
         });
-        const cardIndex = activeCardItems.findIndex(ci => ci.id === item.id);
+
+        const cardIndex = activeCardItems.findIndex((ci) => ci.id === item.id);
         const showThisLabel = gSet.showVoters && cardIndex !== -1 && cardIndex < revealStepIndex;
         const animClass = isNewlyShown ? 'answer-item-animate' : '';
         const delay = index * 0.15;
-        const styleAttr = isNewlyShown
-          ? `display: flex; justify-content: space-between; align-items: flex-end; animation-delay: ${delay}s;`
-          : `display: flex; justify-content: space-between; align-items: flex-end;`;
-        
+
+        const styleAttr = [
+          'display: flex',
+          'flex-direction: column',
+          'justify-content: space-between',
+          'gap: 10px',
+          'height: 100%',
+          'margin: 0',
+          'box-sizing: border-box',
+          isNewlyShown ? `animation-delay: ${delay}s` : '',
+        ]
+          .filter(Boolean)
+          .join('; ');
+
         const itemAuthorName = item.userName || playersMap[item.userId] || '👤 Гравець';
+        const titleFontSize = '20px';
+
+        let footerHtml = '';
+        if (showThisLabel) {
+          let leftHtml = '';
+          if (isCorrect) {
+            leftHtml = `<span class="correct-tag" style="margin: 0;">✅ Правильна відповідь</span>`;
+          } else if (isWrong) {
+            leftHtml = `<span style="display: inline-block; background: #c62828; color: #fff; padding: 3px 10px; border-radius: 6px; font-size: 13px; font-weight: 500; margin: 0;">😡 Відповідь-пастка</span>`;
+          } else {
+            const authorIcon = extractAvatar(itemAuthorName, '👤');
+            const cleanAuthorName = itemAuthorName
+              .replace(/^([\p{Extended_Pictographic}\u1F300-\u1F9FF])\s*/u, '')
+              .trim() || 'Гравець';
+            const authorPoints = voters.length;
+
+            leftHtml = `
+              <span class="author-tag" style="margin: 0;">${authorIcon} ${cleanAuthorName}</span>
+              ${
+                authorPoints > 0
+                  ? `<b style="color: #03dac6; font-size: 14px; white-space: nowrap;">+${authorPoints} ${authorPoints === 1 ? 'бал' : authorPoints < 5 ? 'бали' : 'балів'}</b>`
+                  : ''
+              }
+            `;
+          }
+
+          let rightHtml = '';
+          if (voters.length > 0) {
+            rightHtml = `<div style="display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; align-items: center; margin-left: auto;">`;
+            voters.forEach((v) => {
+              const voterAvatar = extractAvatar(v, '👤');
+              let pointsText = '';
+              if (isCorrect) {
+                pointsText = ' <b style="color: #2e7d32;">+2</b>';
+              } else if (isWrong) {
+                pointsText = ' <b style="color: #ff5252;">-1</b>';
+              }
+              rightHtml += `<span style="background: #ffffff; color: #3700b3; padding: 4px 10px; border-radius: 6px; font-size: 16px; line-height: 1; white-space: nowrap; margin: 0; font-weight: 600;">${voterAvatar}${pointsText}</span>`;
+            });
+            rightHtml += `</div>`;
+          }
+
+          footerHtml = `
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: auto;">
+              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">${leftHtml}</div>
+              ${rightHtml}
+            </div>
+          `;
+        }
 
         listHtml += `
           <div class="answer-item ${animClass}" style="${styleAttr}">
-            <div style="display: flex; flex-direction: column; flex-grow: 1; margin-right: 15px;">
-              <div style="font-size: 20px; font-weight: bold; margin-bottom: 8px;"><b>${index + 1}.</b> ${item.answer}</div>
+            <div style="font-size: ${titleFontSize}; font-weight: bold; line-height: 1.3; word-break: break-word;">${item.answer}</div>
+            ${footerHtml}
+          </div>
         `;
-        if (showThisLabel) {
-          if (isCorrect) {
-            listHtml += `<div><span class="correct-tag" style="margin: 0;">✅ Правильна відповідь</span></div>`;
-          } else if (isWrong) {
-            listHtml += `<div><span style="display: inline-block; background: #c62828; color: #fff; padding: 3px 10px; border-radius: 6px; font-size: 13px; font-weight: 500; margin: 0;">😡 Відповідь-пастка</span></div>`;
-          } else {
-            const authorPoints = voters.length;
-            let authorIcon = '😎';
-            let cleanAuthorName = itemAuthorName;
-            const match = itemAuthorName.match(/^([\p{Extended_Pictographic}\u1F300-\u1F9FF])\s*(.*)$/u);
-            if (match && match[1] !== '👤') {
-              authorIcon = match[1];
-              cleanAuthorName = match[2];
-            }
-            listHtml += `
-              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                <span class="author-tag" style="margin: 0;">${authorIcon} Автор: ${cleanAuthorName}</span>
-                ${authorPoints > 0 ? `<b style="color: #03dac6; font-size: 14px;">+${authorPoints} ${authorPoints === 1 ? 'бал' : authorPoints < 5 ? 'бали' : 'балів'}</b>` : ''}
-              </div>
-            `;
-          }
-        }
-        listHtml += `</div>`;
-        if (showThisLabel && voters.length > 0) {
-          listHtml += `<div style="display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; align-items: flex-end;">`;
-          voters.forEach((v) => {
-            let pointsText = '';
-            if (isCorrect) {
-              pointsText = ' <b style="color: #2e7d32;">+2</b>';
-            } else if (isWrong) {
-              pointsText = ' <b style="color: #ff5252;">-1</b>';
-            }
-            const hasEmoji = /^[\p{Extended_Pictographic}\u1F300-\u1F9FF]/u.test(v);
-            const displayName = hasEmoji ? v : `👤 ${v}`;
-            listHtml += `<span style="background: #ffffff; color: #3700b3; padding: 5px 12px; border-radius: 6px; font-size: 15px; white-space: nowrap; margin: 0; font-weight: 500;">${displayName}${pointsText}</span>`;
-          });
-          listHtml += `</div>`;
-        }
-        listHtml += `</div>`;
       });
     }
+
     answersContainer.innerHTML = listHtml;
   }
 
@@ -589,16 +686,16 @@ async function loadAnswersAndVotes(state, currentRoundNum, roomCode) {
         leftBadgeHtml = `<span style="display: inline-block; background: #c62828; color: #fff; padding: 6px 14px; border-radius: 6px; font-size: 16px; font-weight: 500; margin: 0;">😡 Відповідь-пастка</span>`;
       } else {
         const authorPoints = cardVoters.length;
-        let authorIcon = '😎';
+        let authorIcon = '👤';
         let cleanAuthorName = currentAuthorName;
         const match = currentAuthorName.match(/^([\p{Extended_Pictographic}\u1F300-\u1F9FF])\s*(.*)$/u);
-        if (match && match[1] !== '👤') {
+        if (match) {
           authorIcon = match[1];
-          cleanAuthorName = match[2];
+          cleanAuthorName = match[2] || currentAuthorName;
         }
         leftBadgeHtml = `
           <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-            <span class="author-tag" style="font-size: 16px; padding: 6px 14px; margin: 0;">${authorIcon} Автор: ${cleanAuthorName}</span>
+            <span class="author-tag" style="font-size: 16px; padding: 6px 14px; margin: 0;">${authorIcon} ${cleanAuthorName}</span>
             ${authorPoints > 0 ? `<b style="color: #03dac6; font-size: 16px;">+${authorPoints} ${authorPoints === 1 ? 'бал' : authorPoints < 5 ? 'бали' : 'балів'}</b>` : ''}
           </div>
         `;
@@ -635,16 +732,16 @@ async function loadAnswersAndVotes(state, currentRoundNum, roomCode) {
   }
 }
 
-// Завантаження таблиці лідерів СУВОРО з полів score у колекції players
-async function loadLeaderboardData(roomCode) {
-  const playersSnap = await getDocs(collection(db, `sessions/${roomCode}/players`));
-  
-  let scoreList = [];
-  playersSnap.forEach((docSnap) => {
+function renderLeaderboardFromSnapshot(snapshot) {
+  const lbTable = document.getElementById('leaderboardTable');
+  if (!lbTable || !snapshot) return;
+
+  const scoreList = [];
+  snapshot.forEach((docSnap) => {
     const p = docSnap.data();
     scoreList.push({
       name: p.userName || '👤 Гравець',
-      score: p.score || 0,
+      score: Number(p.score) || 0,
     });
   });
 
@@ -657,25 +754,257 @@ async function loadLeaderboardData(roomCode) {
       lbHtml += `<tr><td style="padding: 8px;">${medal}${item.name}</td><td style="padding: 8px; text-align: right; font-weight: bold; color: #bb86fc;">${item.score}</td></tr>`;
     });
   } else {
-    lbHtml += `<tr><td colspan="2" style="color: #888; text-align: center;">Ще немає нарахованих балів...</td></tr>`;
+    lbHtml += '<tr><td colspan="2" style="color: #888; text-align: center;">Ще немає нарахованих балів...</td></tr>';
   }
 
-  const lbTable = document.getElementById('leaderboardTable');
-  if (lbTable) {
-    lbTable.innerHTML = lbHtml;
+  lbTable.innerHTML = lbHtml;
+}
+
+async function loadLeaderboardData(roomCode) {
+  const gSet = currentGameState?.gameSettings || {};
+  const showStats = Boolean(gSet.showStats);
+
+  if (lastPlayersSnapshot) {
+    renderLeaderboardFromSnapshot(lastPlayersSnapshot);
+    await renderGameStats(roomCode, lastPlayersSnapshot, showStats);
+    return;
   }
+
+  const playersSnap = await getDocs(collection(db, `sessions/${roomCode}/players`));
+  lastPlayersSnapshot = playersSnap;
+  renderLeaderboardFromSnapshot(playersSnap);
+  await renderGameStats(roomCode, playersSnap, showStats);
+}
+
+async function renderGameStats(roomCode, playersSnap, showStats) {
+  const section = document.getElementById('statsSection');
+  const grid = document.getElementById('statsGrid');
+  if (!section || !grid) return;
+
+  if (!showStats) {
+    section.style.display = 'none';
+    grid.innerHTML = '';
+    renderedStatsTitles.clear();
+    statsRevealCompleted = false;
+    return;
+  }
+
+  const playersMap = {};
+  playersSnap.forEach((docSnap) => {
+    const p = docSnap.data();
+    playersMap[docSnap.id] = p.userName || '👤 Гравець';
+  });
+
+  const [votesSnap, answersSnap, questionsSnap] = await Promise.all([
+    getDocs(collection(db, `sessions/${roomCode}/votes`)),
+    getDocs(collection(db, `sessions/${roomCode}/answers`)),
+    getDocs(collection(db, `sessions/${roomCode}/questions`)),
+  ]);
+
+  const answerAuthorById = {};
+  const specialTypeById = {};
+
+  questionsSnap.forEach((qDoc) => {
+    const q = qDoc.data();
+    const shuffled = Array.isArray(q.shuffledAnswers) ? q.shuffledAnswers : [];
+    shuffled.forEach((item) => {
+      if (!item || !item.id) return;
+      if (item.userId) answerAuthorById[item.id] = item.userId;
+      if (String(item.id).startsWith('correct')) specialTypeById[item.id] = 'correct';
+      if (String(item.id).startsWith('wrong')) specialTypeById[item.id] = 'wrong';
+    });
+  });
+
+  answersSnap.forEach((aDoc) => {
+    const a = aDoc.data();
+    if (a.userId && !answerAuthorById[aDoc.id]) {
+      answerAuthorById[aDoc.id] = a.userId;
+    }
+  });
+
+  const bluffPoints = {};
+  const trapPicks = {};
+  const sniperPicks = {};
+
+  votesSnap.forEach((vDoc) => {
+    const v = vDoc.data();
+    const voterId = v.userId;
+    const votedId = String(v.votedAnswerId || '');
+    if (!voterId || !votedId) return;
+
+    const isCorrect = votedId.startsWith('correct') || specialTypeById[votedId] === 'correct';
+    const isWrong = votedId.startsWith('wrong') || specialTypeById[votedId] === 'wrong';
+
+    if (isCorrect) {
+      sniperPicks[voterId] = (sniperPicks[voterId] || 0) + 1;
+    } else if (isWrong) {
+      trapPicks[voterId] = (trapPicks[voterId] || 0) + 1;
+    } else {
+      const authorId = answerAuthorById[votedId];
+      if (authorId && authorId !== voterId) {
+        bluffPoints[authorId] = (bluffPoints[authorId] || 0) + 1;
+      }
+    }
+  });
+
+  const getLeaders = (countsMap, suffix) => {
+    const entries = Object.entries(countsMap);
+    if (!entries.length) return { names: 'Немає даних', value: '' };
+    const maxVal = Math.max(...entries.map(([, c]) => c));
+    const names = entries
+      .filter(([, c]) => c === maxVal)
+      .map(([id]) => playersMap[id] || '👤 Гравець')
+      .join(', ');
+    return { names, value: `${maxVal} ${suffix}` };
+  };
+
+  const pokerist = getLeaders(bluffPoints, 'голос(ів)');
+  const trapHunter = getLeaders(trapPicks, 'раз(и)');
+  const sniper = getLeaders(sniperPicks, 'раз(и)');
+
+  const cards = [
+    {
+      title: '♠️ Професійний покерист',
+      desc: 'Найбільше балів за брехню від інших гравців',
+      ...pokerist,
+      accent: '#bb86fc',
+    },
+    {
+      title: '😵‍💫 Шукач пасток',
+      desc: 'Найчастіше потрапляв на пастку ведучого',
+      ...trapHunter,
+      accent: '#ff5252',
+    },
+    {
+      title: '🎯 Влучний снайпер',
+      desc: 'Найчастіше обирав правильну відповідь',
+      ...sniper,
+      accent: '#03dac6',
+    },
+  ];
+
+  const gSet = currentGameState?.gameSettings || currentGameState?.gamesettings || {};
+  const autoReveal = gSet.autoRevealVotes !== false;
+  const modalContainer = document.getElementById('modalCardContainer');
+  const justTurnedOnStats = showStats && !lastShowStatsState;
+  lastShowStatsState = showStats;
+
+  statsRevealCards = cards;
+  statsRevealContext = { grid, modalContainer };
+  section.style.display = 'block';
+
+  if (!justTurnedOnStats) {
+    if (statsRevealCompleted) {
+      renderStatsGridCards(grid, cards, cards.length, false);
+      return;
+    }
+    const countToShow = statsRevealTimeout || statsManualActive ? statsRevealStep : cards.length;
+    renderStatsGridCards(grid, cards, countToShow, false);
+    return;
+  }
+
+  clearStatsReveal(modalContainer);
+  statsRevealStep = 0;
+  statsRevealCompleted = false;
+  renderedStatsTitles.clear();
+  grid.innerHTML = '';
+
+  if (!autoReveal) {
+    statsManualActive = true;
+    return;
+  }
+
+  const showNextStatPopup = () => {
+    if (!showStats || statsRevealStep >= cards.length) {
+      statsRevealCompleted = true;
+      clearStatsReveal(modalContainer);
+      renderStatsGridCards(grid, cards, cards.length, false);
+      return;
+    }
+
+    if (modalContainer) {
+      renderStatModalCard(cards[statsRevealStep], modalContainer);
+    }
+
+    statsRevealTimeout = setTimeout(() => {
+      if (!showStats) return;
+      const modalInner = modalContainer?.querySelector('.question-animate');
+      const modalBackdrop = modalContainer?.querySelector('div');
+      if (modalInner) modalInner.classList.add('question-animate-out');
+      if (modalBackdrop) modalBackdrop.classList.add('question-animate-out');
+
+      statsRevealStep += 1;
+      renderStatsGridCards(grid, cards, statsRevealStep, true);
+
+      statsRevealTimeout = setTimeout(() => {
+        if (!showStats) return;
+        if (modalContainer) modalContainer.innerHTML = '';
+        statsRevealTimeout = setTimeout(showNextStatPopup, 3500);
+      }, 500);
+    }, 4500);
+  };
+
+  showNextStatPopup();
+}
+
+function renderStatModalCard(card, modalContainer) {
+  modalContainer.innerHTML = `
+    <div style="position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0, 0, 0, 0.78); display: flex; align-items: center; justify-content: center; z-index: 9999; cursor: pointer;">
+      <div class="question-animate" style="background: #1b1b1f; border: 3px solid ${card.accent}; padding: 44px 48px; border-radius: 18px; text-align: center; box-shadow: 0 12px 36px rgba(0,0,0,0.85); max-width: 780px; width: 90%;">
+        <div style="font-size: 30px; line-height: 1.25; font-weight: 700; color: ${card.accent}; margin-bottom: 10px;">${card.title}</div>
+        <div style="font-size: 15px; color: #bbb; margin-bottom: 26px;">${card.desc}</div>
+        <div style="font-size: 44px; line-height: 1.15; font-weight: 800; color: #fff; word-break: break-word;">${card.names}</div>
+        ${card.value ? `<div style="font-size: 18px; color: #ddd; margin-top: 14px;">${card.value}</div>` : ''}
+      </div>
+    </div>
+  `;
+}
+
+function renderStatsGridCards(grid, cards, visibleCount, animateNewOnly = true) {
+  const visibleCards = cards.slice(0, visibleCount);
+  grid.innerHTML = visibleCards
+    .map((c) => {
+      const isNew = animateNewOnly && !renderedStatsTitles.has(c.title);
+      const animClass = isNew ? 'question-animate' : '';
+      return `
+        <div class="${animClass}" style="background: #1b1b1f; border: 1px solid ${c.accent}; border-radius: 12px; padding: 16px; text-align: center;">
+          <div style="font-size: 16px; line-height: 1.25; font-weight: 700; color: ${c.accent}; margin-bottom: 10px;">${c.title}</div>
+          <div style="font-size: 18px; line-height: 1.2; font-weight: 700; color: #fff; word-break: break-word;">${c.names}</div>
+          ${c.value ? `<div style="font-size: 13px; color: #ccc; margin-top: 6px;">${c.value}</div>` : ''}
+        </div>
+      `;
+    })
+    .join('');
+
+  visibleCards.forEach((c) => renderedStatsTitles.add(c.title));
+}
+
+function clearStatsReveal(modalContainer) {
+  if (statsRevealTimeout) {
+    clearTimeout(statsRevealTimeout);
+    statsRevealTimeout = null;
+  }
+  statsManualActive = false;
+  if (modalContainer) modalContainer.innerHTML = '';
 }
 
 let lastPlayersSnapshot = null;
 let lastRenderedSignature = '';
 
 function subscribeToConnectedPlayers(roomCode) {
+  const gSet = currentGameState?.gameSettings || {};
+    if (gSet.gameView === 'LEADERBOARD') {
+      renderLeaderboardFromSnapshot(snapshot);
+      renderGameStats(roomCode, snapshot, Boolean(gSet.showStats));
+    }
   const q = collection(db, `sessions/${roomCode}/players`);
   onSnapshot(q, (snapshot) => {
     lastPlayersSnapshot = snapshot;
     renderConnectedPlayers();
+    if (currentGameState?.gameSettings?.gameView === 'LEADERBOARD') {
+      renderLeaderboardFromSnapshot(snapshot);
+    }
   });
-
   setInterval(() => {
     if (lastPlayersSnapshot) {
       renderConnectedPlayers();
@@ -832,6 +1161,105 @@ async function updateVotedPlayersUI(currentRoundNum) {
     const hasEmoji = /^[\p{Extended_Pictographic}\u1F300-\u1F9FF]/u.test(name);
     chip.innerHTML = hasEmoji ? `<span>${name}</span>` : `<span>👤 ${name}</span>`;
     container.appendChild(chip);
+  });
+}
+
+function renderRevealModalCard(item, votesSnap, playersMap, currentRoundNum, modalContainer) {
+  let cardVoters = [];
+  const isCorrect = item.id === 'correct' + currentRoundNum || (item.id && item.id.startsWith('correct'));
+  const isWrong = item.id === 'wrong' + currentRoundNum || (item.id && item.id.startsWith('wrong'));
+
+  votesSnap.forEach((vDoc) => {
+    const v = vDoc.data();
+    if (Number(v.roundNum) === Number(currentRoundNum) && v.votedAnswerId === item.id) {
+      cardVoters.push(playersMap[v.userId] || '👤 Гравець');
+    }
+  });
+
+  const currentAuthorName = item.userName || playersMap[item.userId] || '👤 Гравець';
+  let leftBadgeHtml = '';
+  if (isCorrect) {
+    leftBadgeHtml = `<span class="correct-tag" style="font-size: 16px; padding: 6px 14px; margin: 0;">✅ Правильна відповідь</span>`;
+  } else if (isWrong) {
+    leftBadgeHtml = `<span style="display: inline-block; background: #c62828; color: #fff; padding: 6px 14px; border-radius: 6px; font-size: 16px; font-weight: 500; margin: 0;">😡 Відповідь-пастка</span>`;
+  } else {
+    const authorPoints = cardVoters.length;
+    let authorIcon = '😎';
+    let cleanAuthorName = currentAuthorName;
+    const match = currentAuthorName.match(/^([\p{Extended_Pictographic}\u1F300-\u1F9FF])\s*(.*)$/u);
+    if (match && match[1] !== '👤') {
+      authorIcon = match[1];
+      cleanAuthorName = match[2];
+    }
+    leftBadgeHtml = `
+      <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+        <span class="author-tag" style="font-size: 16px; padding: 6px 14px; margin: 0;">${authorIcon} Автор: ${cleanAuthorName}</span>
+        ${authorPoints > 0 ? `<b style="color: #03dac6; font-size: 16px;">+${authorPoints} ${authorPoints === 1 ? 'бал' : authorPoints < 5 ? 'бали' : 'балів'}</b>` : ''}
+      </div>
+    `;
+  }
+
+  let rightVotersHtml = '';
+  if (cardVoters.length > 0) {
+    rightVotersHtml = `<div style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end;">`;
+    cardVoters.forEach((v) => {
+      const pts = isCorrect ? ' <b style="color: #2e7d32;">+2</b>' : (isWrong ? ' <b style="color: #ff5252;">-1</b>' : '');
+      const hasEmoji = /^[\p{Extended_Pictographic}\u1F300-\u1F9FF]/u.test(v);
+      const displayName = hasEmoji ? v : `👤 ${v}`;
+      rightVotersHtml += `<span style="background: #ffffff; color: #3700b3; padding: 8px 14px; border-radius: 8px; font-size: 16px; font-weight: bold; white-space: nowrap; margin: 0;">${displayName}${pts}</span>`;
+    });
+    rightVotersHtml += `</div>`;
+  }
+
+  modalContainer.innerHTML = `
+    <div style="position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0, 0, 0, 0.75); display: flex; align-items: center; justify-content: center; z-index: 9999; cursor: pointer;">
+      <div class="question-animate" style="background: #1e1e1e; border: 3px solid #03dac6; padding: 40px; border-radius: 16px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.8); max-width: 800px; width: 90%;">
+        <div style="font-size: 32px; font-weight: bold; margin-bottom: 25px; color: #fff;">"${item.answer}"</div>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 20px; text-align: left;">
+          <div style="flex: 1;">${leftBadgeHtml}</div>
+          <div style="flex: 1; display: flex; justify-content: flex-end;">${rightVotersHtml}</div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function bindManualRevealClick() {
+  if (boardClickRevealBound) return;
+  boardClickRevealBound = true;
+
+  document.addEventListener('click', (e) => {
+    const gSet = currentGameState?.gameSettings || currentGameState?.gamesettings || {};
+    if (gSet.autoRevealVotes !== false) return;
+    if (!gSet.showQuestion || !gSet.showVoters) return;
+    if (gSet.phase && gSet.phase !== 'VOTE') return;
+
+    const boardEl = document.getElementById('viewBoardMode');
+    const modalEl = document.getElementById('modalCardContainer');
+    const clickedBoard = boardEl && boardEl.style.display !== 'none' && boardEl.contains(e.target);
+    const clickedModal = modalEl && modalEl.innerHTML.trim() !== '' && modalEl.contains(e.target);
+    if (!clickedBoard && !clickedModal) return;
+
+    const ctx = manualRevealContext;
+    if (!ctx || !ctx.modalContainer || !Array.isArray(manualRevealItems)) return;
+
+    if (ctx.modalContainer.innerHTML.trim() !== '') {
+      ctx.modalContainer.innerHTML = '';
+      revealStepIndex = Math.min(revealStepIndex + 1, manualRevealItems.length);
+      ctx.renderListOnly();
+      return;
+    }
+
+    if (revealStepIndex >= manualRevealItems.length) return;
+
+    const currentItem = manualRevealItems[revealStepIndex];
+    renderRevealModalCard(
+      currentItem,
+      ctx.votesSnap,
+      ctx.playersMap,
+      ctx.currentRoundNum,
+      ctx.modalContainer
+    );
   });
 }
 

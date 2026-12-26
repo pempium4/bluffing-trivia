@@ -229,17 +229,23 @@ const gameSettingsModal = document.getElementById('gameSettingsModal');
 const openGameSettingsBtn = document.getElementById('openGameSettingsBtn');
 
 function syncGameSettingsUI() {
-  if (currentGameState && currentGameState.gameSettings) {
-    const gSet = currentGameState.gameSettings;
+  if (currentGameState && currentGameState.gamesettings) {
+    const gSet = currentGameState.gamesettings;
     const halfVote = document.getElementById('half-vote-time');
     const autoBoard = document.getElementById('auto-board-update');
     const finishLast = document.getElementById('finish-on-last-player');
     const showChips = document.getElementById('show-player-chips');
-   
+    const timerSoundEl = document.getElementById('timerSoundToggle');
+    const autoRevealEl = document.getElementById('autoRevealVotesToggle');
+    const showStatsEl = document.getElementById('showStatsToggle');
+
     if (halfVote) halfVote.checked = !!gSet.halfVoteTime;
     if (autoBoard) autoBoard.checked = !!gSet.autoBoardUpdate;
     if (finishLast) finishLast.checked = !!gSet.finishOnLastPlayer;
     if (showChips) showChips.checked = !!gSet.showPlayerChips;
+    if (timerSoundEl) timerSoundEl.checked = !!gSet.timerSoundEnabled;
+    if (autoRevealEl) autoRevealEl.checked = !!gSet.autoRevealVotes;
+    if (showStatsEl) showStatsEl.checked = !!gSet.showStats;
   }
 }
 
@@ -536,20 +542,20 @@ async function loadLiveStatsAndScores(state, roomCode) {
       statsHtml += `
         <div class="answer-stat-box" style="display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 12px; background: #252525; padding: 12px; border-radius: 8px;">
           <div style="display: flex; flex-direction: column; flex-grow: 1; margin-right: 15px;">
-            <div class="ans-text" style="font-size: 18px; font-weight: bold; margin-bottom: 6px; color: #fff;"><b>${idx + 1}.</b> ${item.answer}</div>
+            <div class="ans-text" style="font-size: 18px; font-weight: bold; margin-bottom: 6px; color: #fff;">${item.answer}</div>
             ${(() => {
               if (item.isSpecial) {
-                return `<div><span style="display: inline-block; background: ${ item.userName.includes('Правильна') ? '#2e7d32' : '#c62828' }; color: #fff; padding: 3px 10px; border-radius: 6px; font-size: 13px; font-weight: 500; margin: 0;">${item.userName}</span></div>`;
+                return `<div><span style="display: inline-block; background: ${item.userName.includes('Правильна') ? '#2e7d32' : '#c62828'}; color: #fff; padding: 3px 10px; border-radius: 6px; font-size: 13px; font-weight: 500; margin: 0;">${item.userName}</span></div>`;
               } else {
                 const authorName = item.userName || playersMap[item.userId] || '👤 Гравець';
-                let authorIcon = '😎';
+                let authorIcon = '👤';
                 let cleanAuthorName = authorName;
                 const match = authorName.match(/^([\p{Extended_Pictographic}\u1F300-\u1F9FF])\s*(.*)$/u);
-                if (match && match[1] !== '👤') {
+                if (match) {
                   authorIcon = match[1];
-                  cleanAuthorName = match[2];
+                  cleanAuthorName = match[2] || authorName;
                 }
-                return `<div><span class="author-badge" style="margin: 0;">${authorIcon} Автор: ${cleanAuthorName}</span></div>`;
+                return `<div><span class="author-badge" style="margin: 0;">${authorIcon} ${cleanAuthorName}</span></div>`;
               }
             })()}
           </div>
@@ -618,46 +624,78 @@ async function loadLiveStatsAndScores(state, roomCode) {
     }
   });
 
-  // 2. Зберігаємо фінальний актуальний score прямо в базу даних для кожного гравця
+  // 2. Зберігаємо фінальний актуальний score прямо в базу (з урахуванням manualScoreDelta)
+  const manualDeltas = {};
+  playersSnap.forEach((docSnap) => {
+    manualDeltas[docSnap.id] = Number(docSnap.data().manualScoreDelta) || 0;
+  });
+
   for (const [uId, calculatedScore] of Object.entries(scores)) {
     try {
       const playerRef = doc(db, `sessions/${roomCode}/players`, uId);
-      await updateDoc(playerRef, { score: calculatedScore });
+      await updateDoc(playerRef, {
+        score: calculatedScore + (manualDeltas[uId] || 0),
+      });
     } catch (e) {
       console.error(`Помилка оновлення балів для гравця ${uId}:`, e);
     }
   }
 
-  // 3. Формуємо Таблицю лідерів СУВОРО з параметрів score, збережених у базі даних (playersSnap)
+  // 3. Формуємо Таблицю лідерів
   let scoreList = [];
   playersSnap.forEach((docSnap) => {
     const p = docSnap.data();
     const uId = docSnap.id;
+    const baseScore = scores[uId] !== undefined ? scores[uId] : 0;
+    const manualDelta = manualDeltas[uId] || 0;
     scoreList.push({
+      id: uId,
       name: p.userName || '👤 Гравець',
-      score: scores[uId] !== undefined ? scores[uId] : (p.score || 0),
+      score: baseScore + manualDelta,
+      manualDelta,
     });
   });
-  
+
   scoreList.sort((a, b) => b.score - a.score);
 
-  let lbHtml = '';
-  if (scoreList.length > 0) {
-    lbHtml += `<table style="width: 100%; border-collapse: collapse;">
-                <tr style="border-bottom: 1px solid #444; color: #03dac6; text-align: left;"><th style="padding: 8px;">Гравець</th><th style="padding: 8px; text-align: right;">Бали</th></tr>`;
-    scoreList.forEach((item, index) => {
-      const medal = index === 0 ? '🥇 ' : index === 1 ? '🥈 ' : index === 2 ? '🥉 ' : '';
-      lbHtml += `<tr style="border-bottom: 1px solid #222;"><td style="padding: 8px;">${medal}${item.name}</td><td style="padding: 8px; text-align: right; font-weight: bold; color: #bb86fc;">${item.score}</td></tr>`;
-    });
-    lbHtml += `</table>`;
-  } else {
-    lbHtml = `<p style="color: #888;">Ще немає нарахованих балів...</p>`;
+  const lbBody = document.getElementById('leaderboardTableBody');
+  if (!lbBody) return;
+
+  if (scoreList.length === 0) {
+    lbBody.innerHTML = '<tr><td colspan="4" style="color: #888; padding: 8px;">Ще немає нарахованих балів...</td></tr>';
+    return;
   }
-  
-  const lbContainer = document.getElementById('leaderboardContainer');
-  if (lbContainer) {
-    lbContainer.innerHTML = lbHtml;
-  }
+
+  lbBody.innerHTML = scoreList.map((item, index) => {
+    const medal = index === 0 ? '🥇 ' : index === 1 ? '🥈 ' : index === 2 ? '🥉 ' : '';
+    const safeId = encodeURIComponent(item.id);
+    const safeName = item.name.replace(/"/g, '&quot;');
+
+    return `
+      <tr style="border-bottom: 1px solid #222;">
+        <td style="padding: 8px;">${medal}${item.name}</td>
+        <td style="padding: 8px; text-align: right; font-weight: bold; color: #bb86fc;">${item.score}</td>
+        <td style="padding: 8px; text-align: center;">
+          <input
+            type="number"
+            step="1"
+            value="${item.manualDelta}"
+            onchange="applyManualScore('${safeId}', this)"
+            onkeydown="if(event.key==='Enter') this.blur()"
+            style="width: 50px; padding: 5px 4px; border-radius: 6px; border: 1px solid #444; background: #2d2d2d; color: #fff; text-align: center; font-size: 14px;"
+          />
+        </td>
+        <td style="padding: 8px; text-align: center;">
+          <button
+            type="button"
+            onclick="kickPlayer('${safeId}', '${safeName}')"
+            title="Видалити гравця із сесії"
+            style="padding: 5px 8px; border-radius: 6px; border: none; background: #c62828; color: #fff; cursor: pointer; font-size: 13px;"
+          >✕</button>
+        </td>
+      </tr>
+    `;
+  }).join('');
 }
 
 window.changeQuestion = async function (roundNum) {
@@ -1241,6 +1279,125 @@ document.addEventListener('click', () => {
     closeExtraDropdown();
   }
 });
+
+window.applyManualScore = async function (encodedPlayerId, inputEl) {
+  if (!sessionInfo || !inputEl) return;
+
+  const newDelta = parseInt(inputEl.value, 10);
+  if (!Number.isFinite(newDelta)) {
+    inputEl.value = '0';
+    return;
+  }
+
+  const playerId = decodeURIComponent(encodedPlayerId);
+  showLoader('Оновлення балів...');
+  try {
+    const playerRef = doc(db, `sessions/${sessionInfo.roomCode}/players`, playerId);
+    const snap = await getDoc(playerRef);
+    if (!snap.exists()) return;
+
+    const data = snap.data();
+    const oldDelta = Number(data.manualScoreDelta) || 0;
+    const currentScore = Number(data.score) || 0;
+    const baseScore = currentScore - oldDelta;
+
+    await updateDoc(playerRef, {
+      manualScoreDelta: newDelta,
+      score: baseScore + newDelta,
+    });
+
+    await loadLiveStatsAndScores(currentGameState, sessionInfo.roomCode);
+  } catch (err) {
+    console.error('Помилка ручного оновлення балів:', err);
+  } finally {
+    hideLoader();
+  }
+};
+
+let pendingKickPlayerId = null;
+
+window.kickPlayer = function (encodedPlayerId, playerName) {
+  if (!sessionInfo) return;
+  pendingKickPlayerId = decodeURIComponent(encodedPlayerId);
+
+  const msgEl = document.getElementById('kickPlayerMessage');
+  if (msgEl) msgEl.innerText = `Видалити гравця ${playerName} із сесії?`;
+
+  const modal = document.getElementById('kickPlayerModal');
+  if (modal) modal.style.display = 'flex';
+};
+
+const kickModal = document.getElementById('kickPlayerModal');
+const cancelKickBtn = document.getElementById('cancelKickBtn');
+const confirmKickBtn = document.getElementById('confirmKickBtn');
+
+const closeKickModal = () => {
+  pendingKickPlayerId = null;
+  if (kickModal) kickModal.style.display = 'none';
+};
+
+if (cancelKickBtn) cancelKickBtn.onclick = closeKickModal;
+if (kickModal) {
+  kickModal.onclick = (e) => {
+    if (e.target === kickModal) closeKickModal();
+  };
+}
+if (confirmKickBtn) {
+  confirmKickBtn.onclick = async () => {
+    if (!sessionInfo || !pendingKickPlayerId) return;
+    const playerId = pendingKickPlayerId;
+    closeKickModal();
+
+    showLoader('Видалення гравця...');
+    try {
+      await deleteDoc(doc(db, `sessions/${sessionInfo.roomCode}/players`, playerId));
+      await loadLiveStatsAndScores(currentGameState, sessionInfo.roomCode);
+    } catch (err) {
+      console.error('Помилка кіку гравця:', err);
+    } finally {
+      hideLoader();
+    }
+  };
+}
+
+window.toggleTimerSound = async function (enabled) {
+  if (!sessionInfo) return;
+  showLoader('Збереження налаштувань...');
+  try {
+    await updateDoc(sessionInfo.docRef, {
+      'gameSettings.timerSoundEnabled': Boolean(enabled),
+    });
+  } catch (err) {
+    console.error('Помилка оновлення звуку таймера:', err);
+  } finally {
+    hideLoader();
+  }
+};
+
+window.toggleAutoRevealVotes = async function (enabled) {
+  if (!sessionInfo) return;
+  showLoader('Збереження налаштувань...');
+  try {
+    await updateDoc(sessionInfo.docRef, {
+      'gameSettings.autoRevealVotes': Boolean(enabled),
+    });
+  } catch (err) {
+    console.error('Помилка оновлення автопоказу голосів:', err);
+  } finally {
+    hideLoader();
+  }
+};
+
+window.toggleShowStats = async function (enabled) {
+  if (!sessionInfo) return;
+  try {
+    await updateDoc(sessionInfo.docRef, {
+      'gameSettings.showStats': Boolean(enabled),
+    });
+  } catch (err) {
+    console.error('Помилка оновлення показу статистики:', err);
+  }
+};
 
 function showLoader(text) {
   const loader = document.getElementById('adminLoader');
