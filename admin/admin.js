@@ -348,6 +348,7 @@ window.addQuestionRow = function (questionVal = '', correctVal = '', wrongVal = 
   tr.innerHTML = `
     <td class="drag-handle" title="Перетягніть, щоб змінити порядок">☰</td>
     <td><span class="q-round" style="display: inline-block; text-align: center; color: #888; font-weight: bold; width: 100%;">${tbody.children.length + 1}</span></td>
+    <td><input type="text" class="q-text" placeholder="Текст запитання..." value="${questionVal.replace(/"/g, '&quot;')}"></td>
     <td><input type="text" class="q-correct" placeholder="Правильна..." value="${correctVal.replace(/"/g, '&quot;')}"></td>
     <td><input type="text" class="q-wrong" placeholder="Пастка..." value="${wrongVal.replace(/"/g, '&quot;')}"></td>
     <td><input type="text" class="q-image" placeholder="URL картинки..." value="${(imageVal || '').replace(/"/g, '&quot;')}"></td>
