@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Табло - Блеф</title>
+    <title>Табло - Baited</title>
     <link
       rel="icon"
       href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>😈</text></svg>"
@@ -13,9 +13,9 @@
   </head>
   <body>
     <div class="container">
-      <h1 style="margin-bottom: 16px;">🎭 Гра "Блеф"</h1>
-      <div id="roomCodeDisplay" style="text-align: center; color: #03dac6; font-size: 32px; font-weight: bold; margin-bottom: 20px; letter-spacing: 1px;"></div>
+      <div id="roomCodeDisplay"></div>
 
+      <div id="loading">Завантаження табла...</div>
       <div id="boardContainer" style="display: none">
         <!-- Екран режиму запитань / варіантів -->
         <div id="viewBoardMode">
@@ -35,26 +35,21 @@
 
           <!-- Блок варіантів відповідей (з'являється лише коли ввімкнено світчер) -->
           <div id="answersWrapper" style="display: none">
-            <h3
-              id="answersTitle"
-              style="text-align: left; color: #03dac6; margin-bottom: 12px"
-            >
-              Варіанти відповідей:
-            </h3>
+            <h3 id="answersTitle">Варіанти відповідей:</h3>
             <div class="answers-grid" id="answersList"></div>
           </div>
         </div>
 
         <!-- Екран таблиці лідерів -->
         <div id="viewLbMode" style="display: none">
-          <div class="badge">🏆 Загальний рейтинг гравців 🏆</div>
+          <div class="badge">Загальний рейтинг гравців</div>
           <div class="lb-card">
             <table class="lb-table" id="leaderboardTable"></table>
           </div>
 
           <div id="statsSection" style="display: none; margin-top: 28px;">
-            <div class="badge">📊 Статистика гравців 📊</div>
-            <div id="statsGrid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-top: 14px;"></div>
+            <div class="badge">Статистика гри</div>
+            <div id="statsGrid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px;"></div>
           </div>
         </div>
 

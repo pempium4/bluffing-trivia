@@ -37,6 +37,12 @@ function getRoomJoinUrl(roomCode) {
   return `${window.location.origin}${basePath}/player/?room=${cleanCode}`;
 }
 
+function applyBoardBackground() {
+  const basePath = getBasePath();
+  const bgUrl = `${window.location.origin}${basePath}/neon-bg.jpg`;
+  document.documentElement.style.setProperty('--board-bg-url', `url("${bgUrl}")`);
+}
+
 function renderRoomQrCode(roomCode) {
   const container = document.getElementById('qrCodeContainer');
   if (!container || !roomCode) return;
@@ -103,6 +109,8 @@ async function getSessionRef() {
 }
 
 async function initBoard() {
+  applyBoardBackground();
+
   sessionInfo = await getSessionRef();
   if (!sessionInfo || !sessionInfo.docRef || !sessionInfo.roomCode) {
     const loadingEl = document.getElementById('loading');
@@ -558,11 +566,14 @@ async function loadAnswersAndVotes(state, currentRoundNum, roomCode) {
 }
 
   function renderListOnly() {
+    const isSingleColumnReveal = gSet.phase === 'VOTE' && Boolean(gSet.showVoters);
     answersContainer.style.display = 'grid';
-    answersContainer.style.gridTemplateColumns = 'repeat(2, minmax(0, 1fr))';
+    answersContainer.style.gridTemplateColumns = isSingleColumnReveal
+      ? 'minmax(0, 1fr)'
+      : 'repeat(2, minmax(0, 1fr))';
     answersContainer.style.gap = '14px';
     answersContainer.style.alignItems = 'stretch';
-    answersContainer.style.gridAutoRows = '1fr';
+    answersContainer.style.gridAutoRows = isSingleColumnReveal ? 'auto' : '1fr';
 
     let listHtml = '';
     if (roundAnswers.length === 0) {
@@ -717,9 +728,9 @@ async function loadAnswersAndVotes(state, currentRoundNum, roomCode) {
         <div style="position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0, 0, 0, 0.75); display: flex; align-items: center; justify-content: center; z-index: 9999;">
           <div class="question-animate" style="background: #1e1e1e; border: 3px solid #03dac6; padding: 40px; border-radius: 16px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.8); max-width: 800px; width: 90%;">
             <div style="font-size: 32px; font-weight: bold; margin-bottom: 25px; color: #fff;">"${currentCardItem.answer}"</div>
-            <div style="display: flex; justify-content: space-between; align-items: center; gap: 20px; text-align: left;">
-              <div style="flex: 1;">${leftBadgeHtml}</div>
-              <div style="flex: 1; display: flex; justify-content: flex-end;">${rightVotersHtml}</div>
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; text-align: left;">
+              <div style="flex: 0 0 auto;">${leftBadgeHtml}</div>
+              <div style="flex: 1 1 auto; display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap;">${rightVotersHtml}</div>
             </div>
           </div>
         </div>
@@ -864,19 +875,19 @@ async function renderGameStats(roomCode, playersSnap, showStats) {
 
   const cards = [
     {
-      title: '♠️ Професійний покерист',
+      title: 'Професійний покерист',
       desc: 'Найбільше балів за брехню від інших гравців',
       ...pokerist,
       accent: '#bb86fc',
     },
     {
-      title: '😵‍💫 Шукач пасток',
+      title: 'Шукач пасток',
       desc: 'Найчастіше потрапляв на пастку ведучого',
       ...trapHunter,
       accent: '#ff5252',
     },
     {
-      title: '🎯 Влучний снайпер',
+      title: 'Влучний снайпер',
       desc: 'Найчастіше обирав правильну відповідь',
       ...sniper,
       accent: '#03dac6',
@@ -967,7 +978,7 @@ function renderStatsGridCards(grid, cards, visibleCount, animateNewOnly = true) 
       const isNew = animateNewOnly && !renderedStatsTitles.has(c.title);
       const animClass = isNew ? 'question-animate' : '';
       return `
-        <div class="${animClass}" style="background: #1b1b1f; border: 1px solid ${c.accent}; border-radius: 12px; padding: 16px; text-align: center;">
+        <div class="${animClass} stat-card" style="border: 1px solid ${c.accent}; border-radius: 12px; padding: 16px; text-align: center;">
           <div style="font-size: 16px; line-height: 1.25; font-weight: 700; color: ${c.accent}; margin-bottom: 10px;">${c.title}</div>
           <div style="font-size: 18px; line-height: 1.2; font-weight: 700; color: #fff; word-break: break-word;">${c.names}</div>
           ${c.value ? `<div style="font-size: 13px; color: #ccc; margin-top: 6px;">${c.value}</div>` : ''}
@@ -1215,9 +1226,9 @@ function renderRevealModalCard(item, votesSnap, playersMap, currentRoundNum, mod
     <div style="position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0, 0, 0, 0.75); display: flex; align-items: center; justify-content: center; z-index: 9999; cursor: pointer;">
       <div class="question-animate" style="background: #1e1e1e; border: 3px solid #03dac6; padding: 40px; border-radius: 16px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.8); max-width: 800px; width: 90%;">
         <div style="font-size: 32px; font-weight: bold; margin-bottom: 25px; color: #fff;">"${item.answer}"</div>
-        <div style="display: flex; justify-content: space-between; align-items: center; gap: 20px; text-align: left;">
-          <div style="flex: 1;">${leftBadgeHtml}</div>
-          <div style="flex: 1; display: flex; justify-content: flex-end;">${rightVotersHtml}</div>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; text-align: left;">
+          <div style="flex: 0 0 auto;">${leftBadgeHtml}</div>
+          <div style="flex: 1 1 auto; display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap;">${rightVotersHtml}</div>
         </div>
       </div>
     </div>

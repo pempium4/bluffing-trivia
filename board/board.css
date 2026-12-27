@@ -1,11 +1,54 @@
+html,
 body {
-  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  min-height: 100%;
+  margin: 0;
   padding: 30px;
   text-align: center;
-  background: #121212;
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  background: transparent !important;
   color: #fff;
-  margin: 0;
+  box-sizing: border-box;
 }
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-color: #0b0b10;
+  background-image:
+    linear-gradient(rgba(10, 10, 16, 0.75), rgba(10, 10, 16, 0.75)),
+    var(--board-bg-url, url("../neon-bg.jpg"));
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+#boardContainer,
+#viewBoardMode,
+#viewQrMode,
+#viewLbMode,
+#answersWrapper,
+#answersList,
+#statsSection {
+  background: transparent !important;
+}
+
+#roomCodeDisplay {
+  text-align: center;
+  color: #03dac6;
+  font-size: 32px;
+  font-weight: bold;
+  margin-bottom: 20px;
+  letter-spacing: 1px;
+  -webkit-text-stroke: 7px rgba(10, 10, 16, 0.95);
+  paint-order: stroke fill;
+  text-shadow:
+    0 0 10px rgba(0, 0, 0, 0.95),
+    0 3px 12px rgba(0, 0, 0, 0.9);
+}
+
 .container {
   max-width: 900px;
   margin: auto;
@@ -16,17 +59,19 @@ h1 {
   margin-bottom: 25px;
 }
 .badge {
-  background: #3700b3;
+  background: #bb86fc;
+  color: #121218;
+  border: 2px solid rgba(10, 10, 16, 0.95);
   padding: 10px 24px;
-  border-radius: 24px;
+  border-radius: 12px;
   font-weight: bold;
   font-size: 18px;
   display: inline-block;
   margin-bottom: 20px;
-  box-shadow: 0 4px 15px rgba(55, 0, 179, 0.4);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.65);
 }
+
 .question-card {
-  background: #1e1e1e;
   border: 2px solid #333;
   padding: 30px;
   border-radius: 16px;
@@ -56,12 +101,11 @@ h1 {
 
 .answers-grid {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
   text-align: left;
 }
 .answer-item {
-  background: #2d2d2d;
   padding: 18px 22px;
   border-radius: 12px;
   font-size: 20px;
@@ -89,13 +133,22 @@ h1 {
   font-weight: 500;
 }
 
+.question-card,
 .lb-card {
-  background: #1e1e1e;
+  background: rgba(30, 30, 34, 0.75);
+  backdrop-filter: blur(6px);
+}
+
+.answer-item {
+  background: rgba(36, 36, 42, 0.75);
+  backdrop-filter: blur(6px);
+}
+
+.lb-card {
   border: 2px solid #333;
   padding: 30px;
   border-radius: 16px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
-  margin-top: 20px;
 }
 .lb-table {
   width: 100%;
@@ -114,9 +167,9 @@ h1 {
 }
 
 #loading {
+  margin: 48px auto;
   font-size: 20px;
-  color: #aaa;
-  margin-top: 50px;
+  color: #03dac6;
 }
 
 /* Плавна зміна лише прозорості для запитання (без стрибків блоку) */
@@ -209,8 +262,10 @@ h1 {
 #submittedPlayersContainer {
   transition: opacity 1s ease-in-out;
 }
+
 .player-submitted-chip {
-  background: rgba(3, 218, 198, 0.15);
+  background: rgba(30, 30, 34, 0.75);
+  backdrop-filter: blur(6px);
   border: 1px solid #03dac6;
   color: #03dac6;
   padding: 6px 14px;
@@ -223,9 +278,10 @@ h1 {
 }
 
 .player-voted-chip {
-  background: rgba(55, 0, 179, 0.25);
-  border: 1px solid #bb86fc;          
-  color: #d2b4de;                      
+  background: rgba(30, 30, 34, 0.75);
+  backdrop-filter: blur(6px);
+  border: 1px solid #bb86fc;
+  color: #d2b4de;
   padding: 6px 14px;
   border-radius: 8px;
   font-size: 18px;
@@ -244,7 +300,19 @@ h1 {
   animation: fadeInSoft 0.3s ease-in-out forwards;
 }
 
-@keyframes fadeInChip {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
+#statsGrid .stat-card {
+  background: rgba(36, 36, 42, 0.75);
+  backdrop-filter: blur(6px);
+}
+
+#answersTitle {
+  text-align: left;
+  color: #03dac6;
+  margin-bottom: 12px;
+  font-weight: 700;
+  -webkit-text-stroke: 5px rgba(10, 10, 16, 0.95);
+  paint-order: stroke fill;
+  text-shadow:
+    0 0 8px rgba(0, 0, 0, 0.95),
+    0 2px 10px rgba(0, 0, 0, 0.9);
 }
