@@ -921,49 +921,126 @@ window.updateTimerSeconds = async function (val) {
   await updateDoc(sessionInfo.docRef, { "gameSettings.timerSeconds": secs });
 };
 
+function parseCsvRows(rawText) {
+  const text = String(rawText || '').replace(/^\uFEFF/, '');
+  const rows = [];
+  let row = [];
+  let field = '';
+  let inQuotes = false;
+
+  // Автовизначення розділювача за першим рядком поза лапками
+  let delimiter = ',';
+  let q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '"') {
+      if (q && text[i + 1] === '"') {
+        i++;
+      } else {
+        q = !q;
+      }
+    } else if (!q && (ch === '\n' || ch === '\r')) {
+      break;
+    } else if (!q && (ch === ';' || ch === '\t')) {
+      delimiter = ch;
+      break;
+    }
+  }
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    const next = text[i + 1];
+
+    if (inQuotes) {
+      if (ch === '"' && next === '"') {
+        field += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        field += ch;
+      }
+      continue;
+    }
+
+    if (ch === '"' && field.length === 0) {
+      inQuotes = true;
+    } else if (ch === delimiter) {
+      row.push(field);
+      field = '';
+    } else if (ch === '\r' && next === '\n') {
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = '';
+      i++;
+    } else if (ch === '\n' || ch === '\r') {
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = '';
+    } else {
+      field += ch;
+    }
+  }
+
+  if (field.length > 0 || row.length > 0) {
+    row.push(field);
+    rows.push(row);
+  }
+
+  return rows;
+}
+
+const flattenText = (val) =>
+  String(val ?? '')
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+
 window.handleCsvImport = function (event) {
-  const file = event.target.files[0];
+  const file = event.target.files?.[0];
   if (!file) return;
+
   const reader = new FileReader();
   reader.onload = function (e) {
-    const text = e.target.result;
-    const lines = text.split(/\r\n|\n/);
-    let container = document.getElementById('questionsTableBody') || document.querySelector('tbody');
-   
+    const text = e.target?.result || '';
+    const container = document.getElementById('questionsTableBody') || document.querySelector('tbody');
+
     if (!container) {
       alert('Помилка: таблиця для запитань не знайдена на сторінці!');
       return;
     }
- 
-    lines.forEach((line, index) => {
-      if (!line.trim()) return;
-      let parts = [];
-      let matches = line.match(/(".*?"|[^",;\t]+)(?=\s*[,;\t]|\s*$)/g);
-     
-      if (!matches || matches.length < 2) {
-        const separator = line.includes(';') ? ';' : (line.includes('\t') ? '\t' : ',');
-        parts = line.split(separator).map(p => p.trim().replace(/^['"]|['"]$/g, ''));
-      } else {
-        parts = matches.map(p => p.trim().replace(/^["'](.+?)["']$/, '$1').replace(/""/g, '"'));
-      }
- 
-      if (parts.length >= 2 && index === 0 && (parts[0].toLowerCase().includes('запит') || parts[0].toLowerCase().includes('question'))) {
+
+    const rows = parseCsvRows(text);
+
+    rows.forEach((parts, index) => {
+      const normalized = parts.map((p) => flattenText(p));
+      if (normalized.every((p) => p === '')) return;
+
+      // Пропускаємо рядок заголовків
+      if (
+        index === 0 &&
+        (normalized[0].toLowerCase().includes('запит') || normalized[0].toLowerCase().includes('question'))
+      ) {
         return;
       }
- 
-      if (parts.length >= 2) {
-        const questionText = parts[0] ? parts[0].replace(/^"+|"+$/g, '"') : '';
-        const correctAns = parts[1] ? parts[1].replace(/^"+|"+$/g, '"') : '';
-        const wrongAns = parts[2] ? parts[2].replace(/^"+|"+$/g, '"') : '';
-        const imageUrl = parts[3] ? parts[3].replace(/^"+|"+$/g, '"') : '';
-       
+
+      if (normalized.length >= 2) {
+        const questionText = normalized[0] || '';
+        const correctAns = normalized[1] || '';
+        const wrongAns = normalized[2] || '';
+        const imageUrl = normalized[3] || '';
+
         if (typeof window.addQuestionRow === 'function') {
           window.addQuestionRow(questionText, correctAns, wrongAns, imageUrl);
         }
       }
     });
+
     event.target.value = '';
   };
+
   reader.readAsText(file, 'UTF-8');
 };
 
